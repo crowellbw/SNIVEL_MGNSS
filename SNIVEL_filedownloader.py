@@ -1,0 +1,153 @@
+#!/usr/bin/env python
+import wget
+import os
+import urllib
+import SNIVEL_tools
+from ftplib import FTP_TLS
+import sys
+#####################################################################################
+#SNIVEL_filedownloader.py
+#This code will download any RINEX, nav or UNR
+#time series file requested
+#Written by Brendan Crowell, University of Washington
+#Last edited January 8, 2021
+#Broadcast navigation messages are only downloaded from CDDIS
+#RINEX files will try to download from UNAVCO, then CWU, then CDDIS, then SOPAC
+#Time Series files will only download from UNR, cartesian positions
+#VARIABLES
+#year - 4 digit string of year
+#doy - 3 digit string of day of year
+#site - 4 digit string of site id
+#####################################################################################
+#This subroutine downloads the broadcast navigation message for a given day from CDDIS
+def getbcorbit(year, doy):
+    if not os.path.exists('nav'): #if nav folder doesn't exist, make it
+        os.makedirs('nav')
+    fnameZ = 'nav/brdc' + doy + '0.' +  year[-2:] + 'n.Z'
+    fnamegz = 'nav/brdc' + doy + '0.' +  year[-2:] + 'n.gz'
+    fname2 = 'nav/brdc' + doy + '0.' +  year[-2:] + 'n'
+    if (os.path.isfile(fname2) == True):
+        print ('Navigation file ' + fname2 + ' already exists')
+    else:
+        if (int(year) > 2020):
+            ftps = FTP_TLS(host = 'gdc.cddis.eosdis.nasa.gov')
+            ftps.login(user='anonymous', passwd='snivel@uw.edu')
+            ftps.prot_p()
+            ftps.cwd('gnss/data/daily/' + year + '/' + doy + '/' + year[-2:] + 'n/')
+            ftps.retrbinary("RETR " + 'brdc' + doy + '0.' +  year[-2:] + 'n.gz', open('brdc' + doy + '0.' +  year[-2:] + 'n.gz', 'wb').write)
+            os.system('mv '+ 'brdc' + doy + '0.' +  year[-2:] + 'n.gz  nav')
+            os.system('gunzip' + ' ' + fnamegz)
+        elif (int(year) == 2020 and int(doy) >334):
+            ftps = FTP_TLS(host = 'gdc.cddis.eosdis.nasa.gov')
+            ftps.login(user='anonymous', passwd='snivel@uw.edu')
+            ftps.prot_p()
+            ftps.cwd('gnss/data/daily/' + year + '/' + doy + '/' + year[-2:] + 'n/')
+            ftps.retrbinary("RETR " + 'brdc' + doy + '0.' +  year[-2:] + 'n.gz', open('brdc' + doy + '0.' +  year[-2:] + 'n.gz', 'wb').write)
+            os.system('mv '+ 'brdc' + doy + '0.' +  year[-2:] + 'n.gz  nav')
+            os.system('gunzip' + ' ' + fnamegz)
+        else:
+            ftps = FTP_TLS(host = 'gdc.cddis.eosdis.nasa.gov')
+            ftps.login(user='anonymous', passwd='snivel@uw.edu')
+            ftps.prot_p()
+            ftps.cwd('gnss/data/daily/' + year + '/' + doy + '/' + year[-2:] + 'n/')
+            ftps.retrbinary("RETR " + 'brdc' + doy + '0.' +  year[-2:] + 'n.Z', open('brdc' + doy + '0.' +  year[-2:] + 'n.Z', 'wb').write)
+            os.system('mv '+ 'brdc' + doy + '0.' +  year[-2:] + 'n.Z nav')
+            os.system('gunzip' + ' ' + fnameZ)
+
+def getrinexhrEarthScope(site,year,doy):
+    if not os.path.exists('rinex_hr'): #if rinex highrate folder doesn't exist, make it
+        os.makedirs('rinex_hr')
+    fnameZ1 = site + doy + '0.' +  year[-2:] + 'd.Z'
+    fnameZ = 'rinex_hr/' + site + doy + '0.' +  year[-2:] + 'd.Z'
+    fnamed = 'rinex_hr/' + site + doy + '0.' +  year[-2:] + 'd'
+    fnameo = 'rinex_hr/' + site + doy + '0.' +  year[-2:] + 'o'
+    if (os.path.isfile(fnameo) == True):
+        print ('Rinex file ' + fnameo + ' already exists')
+    else:
+        try:
+            url = 'https://data.unavco.org/archive/gnss/highrate/5-Hz/rinex/' + year + '/' + doy + '/' + site + '/' + site + doy + '0.' +  year[-2:] + 'd.Z'
+            print ('Attempting to download ' + fnamed + ' from UNAVCO')
+            os.system('wget '+url+' --header "Authorization: Bearer $(es sso access --token)"')
+            os.system('mv '+fnameZ1+' '+fnameZ)
+            #wget.download(url, out='rinex_hr/', headers="Authorization: Bearer $(es sso access --token)")
+            os.system('gunzip' + ' ' + fnameZ)
+            os.system('./crx2rnx' + ' ' + fnamed)
+            os.remove(fnamed)
+        except Exception:
+            print('File not available, moving on')
+
+
+#This subroutine will download highrate (1-Hz) RINEX files
+def getrinexhr(site, year, doy):
+    if not os.path.exists('rinex_hr'): #if rinex highrate folder doesn't exist, make it
+        os.makedirs('rinex_hr')
+    fnameZ = 'rinex_hr/' + site + doy + '0.' +  year[-2:] + 'd.Z'
+    fnamebz2 = 'rinex_hr/' + site + doy + 'i.' +  year[-2:] + 'd.bz2'
+    fnamecwuo = 'rinex_hr/' + site + doy + 'i.' +  year[-2:] + 'o'
+    fnamecwud = 'rinex_hr/' + site + doy + 'i.' +  year[-2:] + 'd'
+    fnamed = 'rinex_hr/' + site + doy + '0.' +  year[-2:] + 'd'
+    fnameo = 'rinex_hr/' + site + doy + '0.' +  year[-2:] + 'o'
+    fnameogz = 'rinex_hr/' + site + doy + '0.' +  year[-2:] + 'o.gz'
+    if (os.path.isfile(fnameo) == True):       
+        print ('Rinex file ' + fnameo + ' already exists')
+    else:
+        try:
+            #url = 'ftp://data-out.unavco.org/pub/rinex/obs/' + year + '/' + doy + '/' + site + doy + '0.' +  year[-2:] + 'd.Z'
+            url = 'https://data.unavco.org/archive/gnss/highrate/5-Hz/rinex/' + year + '/' + doy + '/' + site + '/' + site + doy + '0.' +  year[-2:] + 'd.Z'
+            print (url)
+            print ('Attempting to download ' + fnamed + ' from UNAVCO')
+            wget.download(url, out='rinex_hr/')
+            os.system('gunzip' + ' ' + fnameZ)
+            os.system('./crx2rnx' + ' ' + fnamed)
+            os.remove(fnamed)
+        except Exception:
+            print ('File not at UNAVCO checking CWU')
+            try:
+                url = 'https://www.geodesy.cwu.edu/data_ftp_pub/data/' + year+ '/' + doy + '/01sec/' + site + doy + 'i.' +  year[-2:] + 'd.bz2'
+                print ('Attempting to download ' + fnamed + ' from CWU')
+                wget.download(url, out='rinex_hr/')
+                os.system('bzip2 -d' + ' ' + fnamebz2)
+                os.system('./crx2rnx' + ' ' + fnamecwud)
+                os.rename(fnamecwuo, fnameo)
+                os.remove(fnamecwud)
+            except Exception:
+                print ('File not at CWU, trying GNS')
+                try:
+                    url = 'https://data.geonet.org.nz/gnss/event.highrate/10hz/rinex/' + year + '/' + doy + '/' + site + doy + '0.' +  year[-2:] + 'd.Z'
+                    print ('Attempting to download ' + fnamed + ' from GNS')
+                    wget.download(url, out='rinex_hr/')
+                    os.system('gunzip' + ' ' + fnameZ)
+                    os.system('./crx2rnx' + ' ' + fnamed)
+                    os.remove(fnamed)
+                except Exception:
+                    print ('File not found at GNS, moving on')
+
+
+#This subroutine downloads the multi-GNSS SP3 file from GFZ
+def getsp3file(year, doy):
+    if not os.path.exists('nav'): #if nav folder doesn't exist, make it
+        os.makedirs('nav')
+    [gpsweek,gpsdow]=SNIVEL_tools.gpsweekdow(int(year),int(doy))
+    week = str(int(gpsweek))
+    dow = str(int(gpsdow))
+    fname = 'nav/GBM0MGXRAP_' + year + doy + '0000_01D_05M_ORB.SP3.gz' 
+    fname2 = 'nav/GBM0MGXRAP_' + year + doy + '0000_01D_05M_ORB.SP3'
+
+    if (os.path.isfile(fname2) == True):
+        print ('GFZ Orbit File ' + fname2 + ' already exists')
+    else:
+        url = 'ftp://ftp.gfz-potsdam.de/GNSS/products/mgnss//' + week + '_IGS20/GBM0MGXRAP_' + year + doy + '0000_01D_05M_ORB.SP3.gz' 
+        print('Downloading orbit file '+fname2)
+        wget.download(url, out='nav/')
+        os.system('gunzip' + ' ' + fname)  
+
+
+#Examples
+#getrinexhr('tntm','2022','262')
+##getrinex('p494','2018','002')
+#getbcorbit('2016','262')
+##gettseries('p494')
+##
+#getsp3file('2025','211')
+#getrinexhrEarthScope('airs','2023','020')
+#os.system('wget https://data.unavco.org/archive/gnss/rinex/obs/2022/060/p1230600.22d.Z --header "Authorization: Bearer $(es sso access --token)"')
